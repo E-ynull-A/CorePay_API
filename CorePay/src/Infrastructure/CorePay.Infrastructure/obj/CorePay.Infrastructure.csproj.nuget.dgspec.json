@@ -228,6 +228,10 @@
               "target": "Package",
               "version": "[8.0.29, )"
             },
+            "Microsoft.Data.SqlClient": {
+              "target": "Package",
+              "version": "[7.1.1, )"
+            },
             "StackExchange.Redis": {
               "target": "Package",
               "version": "[3.1.13, )"

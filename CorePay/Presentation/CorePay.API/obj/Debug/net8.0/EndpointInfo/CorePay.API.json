@@ -549,6 +549,18 @@
         }
       }
     },
+    "/api/dev-tests/arm-deadlock": {
+      "post": {
+        "tags": [
+          "DeadlockTest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/atm/authenticate": {
       "post": {
         "tags": [
@@ -719,6 +731,9 @@
                   },
                   "SessionId": {
                     "type": "string"
+                  },
+                  "IdempotencyKey": {
+                    "type": "string"
                   }
                 }
               },
@@ -733,6 +748,9 @@
                   "style": "form"
                 },
                 "SessionId": {
+                  "style": "form"
+                },
+                "IdempotencyKey": {
                   "style": "form"
                 }
               }

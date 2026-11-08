@@ -26,6 +26,8 @@ namespace CorePay.Persistance
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IIdempotencyRequestRepository, IdempotencyRequestRepository>();
 
+            
+
 
             return services;
         }

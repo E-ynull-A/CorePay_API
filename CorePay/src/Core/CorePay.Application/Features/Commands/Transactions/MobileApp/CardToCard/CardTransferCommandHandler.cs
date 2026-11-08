@@ -6,9 +6,13 @@ using CorePay.Domain.Entities;
 using CorePay.Domain.Exceptions;
 using CorePay.Domain.Utilities.Enums;
 using CorePay.Domain.Utilities.Errors;
+using CorePay.Domain.Utilities.Extentions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using System.Diagnostics;
+using System.Reflection;
 
 
 namespace CorePay.Application.Features.Commands.Transactions.MobileApp.CardToCard
@@ -19,60 +23,51 @@ namespace CorePay.Application.Features.Commands.Transactions.MobileApp.CardToCar
         private readonly ITransferService _transferService;
         private readonly ICurrentUserService _currentUser;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IServiceScopeFactory _scopeFactory;
 
         public CardTransferCommandHandler(IOtpService otpService,
                                           ITransferService transferService,
                                           ICurrentUserService currentUser,
-                                          IUnitOfWork unitOfWork)
+                                          IUnitOfWork unitOfWork,
+                                          IServiceScopeFactory scopeFactory)
         {
             _otpService = otpService;
             _transferService = transferService;
             _currentUser = currentUser;
             _unitOfWork = unitOfWork;
+            _scopeFactory = scopeFactory;
         }
         public async Task<Result> Handle(CardTransferCommand request, CancellationToken cancellationToken)
         {
             Guid userId = _currentUser.GetUserId();
 
-            Card? sender = await _unitOfWork.CardRepository
-                                .FirstOrDefaultAsync(c => c.Id == request.SenderCardId
-                                                       && c.Account.AppUserId == userId,
-                                                                [nameof(Card.Account)]);
+            int attemptCount = 0;
 
-            if (sender is null)
-                return Result.Failure(CardError.NotFound);
+            var strategy = _unitOfWork.CreateExecutionStrategy();
 
-            Card? receiver = await _unitOfWork.CardRepository
-                                .FirstOrDefaultAsync(c => c.CardNumber == request.ReceiverCardNumber,
-                                                     [nameof(Card.Account)]);
+            var accountIds = await strategy.ExecuteAsync(async () =>
+            {
+                await using var scope = _scopeFactory.CreateAsyncScope();
 
-            if (receiver is null)
-                return Result.Failure(CardError.NotFound);
+                var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
-            if (sender.Id == receiver.Id)
-                return Result.Failure(TransactionError.SelfTransfer);
+                return await uow.AccountRepository.GetTransferAccountIdsAsync(userId, request.SenderCardId,
+                                                                        request.ReceiverCardNumber);
+            });
 
-            if (sender.Account.Status != AccountStatus.Active
-              || receiver.Account.Status != AccountStatus.Active)
-                return Result.Failure(TransactionError.InvalidStatus);
-
-            if (sender.Status != CardStatus.Active
-              || receiver.Status != CardStatus.Active)
-                return Result.Failure(TransactionError.InvalidStatus);
-
-
-
-            if (sender.Account.Currency != receiver.Account.Currency)
-                return Result.Failure(TransactionError.DifferentCurrencyTransfer);
-
-            if (sender.Account.Balance < request.Amount)
-                return Result.Failure(TransactionError.NoEnoughBalance);
+            if (accountIds is null
+                ||
+                accountIds.SenderAccountId is null
+                ||
+                accountIds.ReceiverAccountId is null)
+                return Result.Failure(AccountError.NotFound);
 
             if (request.Amount > 100)
             {
+
                 PendingTransferContext transferContext =
-                                        new(sender.AccountId,
-                                            receiver.AccountId,
+                                        new(accountIds.SenderAccountId.Value,
+                                            accountIds.ReceiverAccountId.Value,
                                             request.Amount);
 
                 Result result = await _transferService
@@ -88,70 +83,147 @@ namespace CorePay.Application.Features.Commands.Transactions.MobileApp.CardToCar
 
                 if (!checkResult.IsSuccess)
                     return checkResult;
+
             }
 
-            sender.Account.DecreaseBalance(request.Amount);
-            receiver.Account.IncreaseBalance(request.Amount);
-
-            _unitOfWork.AccountRepository.Update(sender.Account);
-            _unitOfWork.AccountRepository.Update(receiver.Account);
-
-            IDbContextTransaction transactionDb = await _unitOfWork
-                                        .BeginTransactionAsync(cancellationToken);
-
-            var strategy = _unitOfWork.CreateExecutionStrategy();
-
-            await strategy.ExecuteAsync(async () =>
+            try
             {
-                try
+
+                return await strategy.ExecuteAsync(async () =>
                 {
-                    Transaction send = new Transaction(request.Amount,
-                                                       TransactionType.Transfer,
-                                                       sender.AccountId,
-                                                       sender.Id);
 
-                    Transaction receive = new Transaction(request.Amount,
-                                                          TransactionType.Transfer,
-                                                          receiver.Account.Id,
-                                                          receiver.Id);
+                    await using var scope = _scopeFactory.CreateAsyncScope();
 
-                    Transfer cardTransfer = new Transfer(sender.AccountId, receiver.AccountId,
-                                                         request.Amount,
-                                                         sender.Id, receiver.Id);
+                    var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
-                    cardTransfer.Transactions.Add(send);
-                    cardTransfer.Transactions.Add(receive);
+                    IDbContextTransaction transactionDb = await uow
+                                           .BeginTransactionAsync(cancellationToken);
 
-                    send.AsignTransfer(cardTransfer);
-                    receive.AsignTransfer(cardTransfer);
+                    try
+                    {                                          
 
-                    send.Validate();
-                    receive.Validate();
+                        Card? sender = await uow.CardRepository
+                                        .FirstOrDefaultAsync(c => c.Id == request.SenderCardId
+                                                               && c.Account.AppUserId == userId,
+                                                                        [nameof(Card.Account)]);
 
-                    _unitOfWork.TransferRepository.Add(cardTransfer);
+                        if (sender is null)
+                            return Result.Failure(CardError.NotFound);
 
-                    _unitOfWork.TransactionRepository.Add(send);
-                    _unitOfWork.TransactionRepository.Add(receive);
+                        Card? receiver = await uow.CardRepository
+                                            .FirstOrDefaultAsync(c => c.CardNumber == request.ReceiverCardNumber,
+                                                                 [nameof(Card.Account)]);
 
+                        if (receiver is null)
+                            return Result.Failure(CardError.NotFound);
 
+                        if (sender.Id == receiver.Id)
+                            return Result.Failure(TransactionError.SelfTransfer);
 
-                    await _unitOfWork.SaveChangeAsync();
-                    await transactionDb.CommitAsync(cancellationToken);
+                        if (sender.AccountId != accountIds.SenderAccountId.Value ||
+                            receiver.AccountId != accountIds.ReceiverAccountId.Value)
+                        {
+                            return Result.Failure(AccountError.NotFound);
+                        }
 
-                    return Result.Success();
-                }
-                catch (Exception ex)
-                {
-                    await transactionDb.RollbackAsync(cancellationToken);
+                        if (sender.Account.Status != AccountStatus.Active
+                          || receiver.Account.Status != AccountStatus.Active)
+                            return Result.Failure(TransactionError.InvalidStatus);
 
-                    if (ex is DbUpdateConcurrencyException)
-                        throw new ConcurrencyException("Account was modified by another operation", ex);
-
-                    throw new TransactionException("Transfer process was Failed!", ex);
-                }
-            });
+                        if (sender.Status != CardStatus.Active
+                          || receiver.Status != CardStatus.Active)
+                            return Result.Failure(TransactionError.InvalidStatus);
 
 
+
+                        if (sender.Account.Currency != receiver.Account.Currency)
+                            return Result.Failure(TransactionError.DifferentCurrencyTransfer);
+
+                        if (sender.Account.Balance < request.Amount)
+                            return Result.Failure(TransactionError.NoEnoughBalance);
+
+
+
+                        IdempotencyRequest? idempotencyRequest = await uow.IdempotencyRequestRepository
+                                                                        .FirstOrDefaultAsync(ir => ir.IdempotencyKey == request.IdempotencyKey);
+
+                        string hash = TransferRequestHasher.Create(sender.Account.Id,
+                                                                   receiver.Account.IBAN,
+                                                                   request.Amount);
+
+                        if (idempotencyRequest is not null)
+                        {
+                            if (idempotencyRequest.RequestHash != hash)
+                                return Result.Failure(TransactionError.IdempotencyKeyReused);
+
+                            return Result.Success();
+                        }
+
+
+                        sender.Account.DecreaseBalance(request.Amount);
+                        receiver.Account.IncreaseBalance(request.Amount);
+
+                        uow.AccountRepository.Update(sender.Account);
+                        uow.AccountRepository.Update(receiver.Account);
+
+                        Transaction send = new Transaction(request.Amount,
+                                                           TransactionType.Transfer,
+                                                           sender.AccountId,
+                                                           sender.Id);
+
+                        Transaction receive = new Transaction(request.Amount,
+                                                              TransactionType.Transfer,
+                                                              receiver.Account.Id,
+                                                              receiver.Id);
+
+                        Transfer cardTransfer = new Transfer(sender.AccountId, receiver.AccountId,
+                                                             request.Amount,
+                                                             sender.Id, receiver.Id);
+
+
+                        IdempotencyRequest idempotencyReqst = new IdempotencyRequest(userId, request.IdempotencyKey
+                                                                                                  , hash);
+
+
+
+                        cardTransfer.Transactions.Add(send);
+                        cardTransfer.Transactions.Add(receive);
+
+                        send.AsignTransfer(cardTransfer);
+                        receive.AsignTransfer(cardTransfer);
+
+                        send.Validate();
+                        receive.Validate();
+
+                        uow.TransferRepository.Add(cardTransfer);
+
+                        uow.TransactionRepository.Add(send);
+                        uow.TransactionRepository.Add(receive);
+
+                        uow.IdempotencyRequestRepository.Add(idempotencyReqst);
+
+                        await uow.SaveChangeAsync();
+                        await transactionDb.CommitAsync(cancellationToken);
+
+                        return Result.Success();
+                    }
+                    catch
+                    {
+                        await transactionDb.RollbackAsync(cancellationToken);
+
+                        throw;
+                    }
+                });
+            }
+
+            catch (DbUpdateConcurrencyException ex)
+            {
+                throw new ConcurrencyException("Account was modified by another operation", ex);
+            }
+            catch (Exception ex)
+            {
+                throw new TransactionException("Transfer process was Failed!", ex);
+            }
 
         }
     }

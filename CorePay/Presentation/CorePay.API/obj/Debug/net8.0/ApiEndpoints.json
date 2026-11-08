@@ -85,6 +85,16 @@
     "ReturnTypes": []
   },
   {
+    "ContainingType": "DeadlockTestController",
+    "Method": "ArmDeadlock",
+    "RelativePath": "api/dev-tests/arm-deadlock",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
     "ContainingType": "CorePay.API.Controllers.TransactionsController",
     "Method": "Authenticate",
     "RelativePath": "atm/authenticate",
@@ -310,6 +320,11 @@
       },
       {
         "Name": "SessionId",
+        "Type": "System.String",
+        "IsRequired": false
+      },
+      {
+        "Name": "IdempotencyKey",
         "Type": "System.String",
         "IsRequired": false
       }

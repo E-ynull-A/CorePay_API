@@ -1,9 +1,8 @@
-﻿using CorePay.Application.Interfaces.Services;
-using CorePay.Domain.Entities;
+﻿
+using CorePay.Application.Interfaces.Services;
 using CorePay.Infrastructure.Services;
 using CorePay.Persistance.Implementations.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;

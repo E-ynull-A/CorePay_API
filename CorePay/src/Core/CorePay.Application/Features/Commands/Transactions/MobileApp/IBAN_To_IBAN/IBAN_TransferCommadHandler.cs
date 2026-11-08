@@ -1,4 +1,5 @@
-﻿using CorePay.Application.Common;
+﻿using AutoMapper.Configuration.Annotations;
+using CorePay.Application.Common;
 using CorePay.Application.Features.Commands.Transactions.MobileApp.common;
 using CorePay.Application.Interfaces.Repositories;
 using CorePay.Application.Interfaces.Services;
@@ -9,6 +10,7 @@ using CorePay.Domain.Utilities.Errors;
 using CorePay.Domain.Utilities.Extentions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CorePay.Application.Features.Commands.Transactions.MobileApp.IBAN
 {
@@ -19,22 +21,36 @@ namespace CorePay.Application.Features.Commands.Transactions.MobileApp.IBAN
         private readonly IRedisCasheService _casheService;
         private readonly IOtpService _otpService;
         private readonly ITransferService _transferService;
+        private readonly IServiceScopeFactory _scopeFactory;
 
         public IBAN_TransferCommadHandler(IUnitOfWork unitOfWork,
                                           ICurrentUserService currentUser,
                                           IRedisCasheService casheService,
                                           IOtpService otpService,
-                                          ITransferService transferService)
+                                          ITransferService transferService,
+                                          IServiceScopeFactory scopeFactory)
         {
             _unitOfWork = unitOfWork;
             _currentUser = currentUser;
             _casheService = casheService;
             _otpService = otpService;
             _transferService = transferService;
+            _scopeFactory = scopeFactory;
         }
         public async Task<Result> Handle(IBAN_TransferCommand request, CancellationToken cancellationToken)
         {
             Guid userId = _currentUser.GetUserId();
+
+
+            if(request.Amount > 100)
+            {
+                var lookUpStrategy = _unitOfWork.CreateExecutionStrategy();
+
+                var accountIds = lookUpStrategy.ExecuteAsync(async () =>
+                {
+                    await using var scope = _scopeFactory.CreateAsyncScope();
+                });
+            }
 
             Account? sender = await _unitOfWork.AccountRepository
                                                     .FirstOrDefaultAsync(a => a.Id == request.SenderAccountId
@@ -78,7 +94,7 @@ namespace CorePay.Application.Features.Commands.Transactions.MobileApp.IBAN
                 if (idempotencyRqst.RequestHash != newHash)
                     return Result.Failure(TransactionError.IdempotencyKeyReused);
 
-                return Result.Success();
+                return Result.Success();  
             }
 
 
