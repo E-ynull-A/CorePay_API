@@ -10,6 +10,7 @@ using CorePay.Domain.Utilities.Errors;
 using CorePay.Domain.Utilities.Extentions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CorePay.Application.Features.Commands.Transactions.MobileApp.IBAN
@@ -18,22 +19,16 @@ namespace CorePay.Application.Features.Commands.Transactions.MobileApp.IBAN
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly ICurrentUserService _currentUser;
-        private readonly IRedisCasheService _casheService;
-        private readonly IOtpService _otpService;
         private readonly ITransferService _transferService;
         private readonly IServiceScopeFactory _scopeFactory;
 
         public IBAN_TransferCommadHandler(IUnitOfWork unitOfWork,
                                           ICurrentUserService currentUser,
-                                          IRedisCasheService casheService,
-                                          IOtpService otpService,
                                           ITransferService transferService,
                                           IServiceScopeFactory scopeFactory)
         {
             _unitOfWork = unitOfWork;
             _currentUser = currentUser;
-            _casheService = casheService;
-            _otpService = otpService;
             _transferService = transferService;
             _scopeFactory = scopeFactory;
         }
@@ -41,138 +36,161 @@ namespace CorePay.Application.Features.Commands.Transactions.MobileApp.IBAN
         {
             Guid userId = _currentUser.GetUserId();
 
-
-            if(request.Amount > 100)
-            {
-                var lookUpStrategy = _unitOfWork.CreateExecutionStrategy();
-
-                var accountIds = lookUpStrategy.ExecuteAsync(async () =>
-                {
-                    await using var scope = _scopeFactory.CreateAsyncScope();
-                });
-            }
-
-            Account? sender = await _unitOfWork.AccountRepository
-                                                    .FirstOrDefaultAsync(a => a.Id == request.SenderAccountId
-                                                                           && a.AppUserId == userId);
-            if (sender is null)
-                return Result.Failure(AccountError.NotFound);
-
-            if (sender.Status != AccountStatus.Active)
-                return Result.Failure(TransactionError.InvalidStatus);
-
-            if (sender.Balance < request.Amount)
-                return Result.Failure(TransactionError.NoEnoughBalance);
-
-            Account? receiver = await _unitOfWork.AccountRepository
-                                                     .FirstOrDefaultAsync(a => a.IBAN == request.RecieverAccountIBAN);
-
-            if (receiver is null)
-                return Result.Failure(AccountError.NotFound);
-
-            if (sender.Id == receiver.Id)
-                return Result.Failure(TransactionError.SelfTransfer);
-
-            if (sender.Currency != receiver.Currency)
-                return Result.Failure(TransactionError.DifferentCurrencyTransfer);
-
-            if (receiver.Status != AccountStatus.Active)
-                return Result.Failure(TransactionError.InvalidStatus);
-
-
-            IdempotencyRequest? idempotencyRqst = await _unitOfWork
-                                                          .IdempotencyRequestRepository
-                                                                      .FirstOrDefaultAsync(ir => ir.UserId == userId
-                                                                                              && ir.IdempotencyKey == request.IdempotencyKey);
-
-            string newHash = TransferRequestHasher.Create(sender.Id,
-                                                          receiver.IBAN,
-                                                          request.Amount);
-
-            if (idempotencyRqst is not null)
-            {               
-                if (idempotencyRqst.RequestHash != newHash)
-                    return Result.Failure(TransactionError.IdempotencyKeyReused);
-
-                return Result.Success();  
-            }
-
-
+            var strategy = _unitOfWork.CreateExecutionStrategy();
 
             if (request.Amount > 100)
             {
+                (bool isSenderExist, Guid? recieverId) transferDatas = await strategy.ExecuteAsync(async () =>
+                {
+                    await using var scope = _scopeFactory.CreateAsyncScope();
+                    IUnitOfWork uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+                    return (await uow.AccountRepository.AnyAsync(a => a.Id == request.SenderAccountId
+                                                                && a.AppUserId == userId),
+                           await uow.AccountRepository.GetPropertyAsync(a => a.IBAN == request.RecieverAccountIBAN, a => a.Id));
+                });
+
+                if (!transferDatas.isSenderExist || transferDatas.recieverId is null)
+                    return Result.Failure(AccountError.NotFound);
+
                 PendingTransferContext transferContext =
-                                new PendingTransferContext(sender.Id,
-                                                           receiver.Id,
-                                                           request.Amount);
+                               new PendingTransferContext(request.SenderAccountId,
+                                                          transferDatas.recieverId.Value,
+                                                          request.Amount);
+
+
+                string sessionId = request.SessionId is null ?
+                                   string.Empty : request.SessionId;
 
                 Result result = await _transferService
-                                        .HighAmountTransferAsync(userId, request.SessionId, transferContext);
+                                        .HighAmountTransferAsync(userId, sessionId, transferContext);
 
                 if (!result.IsSuccess)
                     return result;
 
                 Result checkResult = await _transferService
-                                                 .CheckTransferContextAsync(userId, request.SessionId, transferContext);
+                                                 .CheckTransferContextAsync(userId, sessionId, transferContext);
 
                 if (!checkResult.IsSuccess)
                     return checkResult;
+
             }
-
-            sender.DecreaseBalance(request.Amount);
-            receiver.IncreaseBalance(request.Amount);
-
-            _unitOfWork.AccountRepository.Update(receiver);
-            _unitOfWork.AccountRepository.Update(sender);
-
-            var dbTransaction = await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
             try
             {
-                Transaction senderTransaction = new Transaction(-request.Amount,
-                                                                TransactionType.Transfer,
-                                                                sender.Id);
+                return await strategy.ExecuteAsync(async () =>
+                {
+                    var scope = _scopeFactory.CreateAsyncScope();
 
-                Transaction receiverTransaction = new Transaction(request.Amount,
-                                                                  TransactionType.Transfer,
-                                                                  receiver.Id);
+                    IUnitOfWork unitOfWrk = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
-                Transfer transfer = new Transfer(sender.Id,
-                                                 receiver.Id,
-                                                 request.Amount);
+                    IDbContextTransaction dbTransaction = await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
-                transfer.Transactions.Add(senderTransaction);
-                transfer.Transactions.Add(receiverTransaction);
+                    Account? sender = await unitOfWrk.AccountRepository
+                                                        .FirstOrDefaultAsync(a => a.Id == request.SenderAccountId
+                                                                               && a.AppUserId == userId);
+                    if (sender is null)
+                        return Result.Failure(AccountError.NotFound);
 
-                senderTransaction.AsignTransfer(transfer);
-                receiverTransaction.AsignTransfer(transfer);
+                    if (sender.Status != AccountStatus.Active)
+                        return Result.Failure(TransactionError.InvalidStatus);
 
-                senderTransaction.Validate();
-                receiverTransaction.Validate();
+                    if (sender.Balance < request.Amount)
+                        return Result.Failure(TransactionError.NoEnoughBalance);
 
-                IdempotencyRequest idempotencyRequest = new IdempotencyRequest(userId,
-                                                                               request.IdempotencyKey,
-                                                                               newHash);
+                    Account? receiver = await unitOfWrk.AccountRepository
+                                                             .FirstOrDefaultAsync(a => a.IBAN == request.RecieverAccountIBAN);
 
-                _unitOfWork.TransactionRepository.Add(senderTransaction);
-                _unitOfWork.TransactionRepository.Add(receiverTransaction);
+                    if (receiver is null)
+                        return Result.Failure(AccountError.NotFound);
 
-                _unitOfWork.TransferRepository.Add(transfer);
-                
-                _unitOfWork.IdempotencyRequestRepository.Add(idempotencyRequest);
+                    if (sender.Id == receiver.Id)
+                        return Result.Failure(TransactionError.SelfTransfer);
 
-                await _unitOfWork.SaveChangeAsync(cancellationToken);
-                await dbTransaction.CommitAsync(cancellationToken);
+                    if (sender.Currency != receiver.Currency)
+                        return Result.Failure(TransactionError.DifferentCurrencyTransfer);
 
-                return Result.Success();
+                    if (receiver.Status != AccountStatus.Active)
+                        return Result.Failure(TransactionError.InvalidStatus);
+
+
+                    IdempotencyRequest? idempotencyRqst = await unitOfWrk
+                                                                  .IdempotencyRequestRepository
+                                                                              .FirstOrDefaultAsync(ir => ir.UserId == userId
+                                                                                                      && ir.IdempotencyKey == request.IdempotencyKey);
+
+                    string newHash = TransferRequestHasher.Create(sender.Id,
+                                                                  receiver.IBAN,
+                                                                  request.Amount);
+
+                    if (idempotencyRqst is not null)
+                    {
+                        if (idempotencyRqst.RequestHash != newHash)
+                            return Result.Failure(TransactionError.IdempotencyKeyReused);
+
+                        return Result.Success();
+                    }
+
+                    sender.DecreaseBalance(request.Amount);
+                    receiver.IncreaseBalance(request.Amount);
+
+                    unitOfWrk.AccountRepository.Update(receiver);
+                    unitOfWrk.AccountRepository.Update(sender);
+
+
+                    try
+                    {
+
+                        Transaction senderTransaction = new Transaction(-request.Amount,
+                                                                    TransactionType.Transfer,
+                                                                    sender.Id);
+
+                        Transaction receiverTransaction = new Transaction(request.Amount,
+                                                                          TransactionType.Transfer,
+                                                                          receiver.Id);
+
+                        Transfer transfer = new Transfer(sender.Id,
+                                                         receiver.Id,
+                                                         request.Amount);
+
+                        transfer.Transactions.Add(senderTransaction);
+                        transfer.Transactions.Add(receiverTransaction);
+
+                        senderTransaction.AsignTransfer(transfer);
+                        receiverTransaction.AsignTransfer(transfer);
+
+                        senderTransaction.Validate();
+                        receiverTransaction.Validate();
+
+                        IdempotencyRequest idempotencyRequest = new IdempotencyRequest(userId,
+                                                                                       request.IdempotencyKey,
+                                                                                       newHash);
+
+                        unitOfWrk.TransactionRepository.Add(senderTransaction);
+                        unitOfWrk.TransactionRepository.Add(receiverTransaction);
+
+                        unitOfWrk.TransferRepository.Add(transfer);
+
+                        unitOfWrk.IdempotencyRequestRepository.Add(idempotencyRequest);
+
+                        await unitOfWrk.SaveChangeAsync(cancellationToken);
+                        await dbTransaction.CommitAsync(cancellationToken);
+
+                        return Result.Success();
+                    }
+                    catch
+                    {
+                        await dbTransaction.RollbackAsync(cancellationToken);
+                        throw;
+                    }
+                });
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                throw new ConcurrencyException("Account was modified by another operation", ex);
             }
             catch (Exception ex)
             {
-                await dbTransaction.RollbackAsync(cancellationToken);
-
-                if (ex is DbUpdateConcurrencyException)
-                    throw new ConcurrencyException("Account was modified by another operation", ex);
-
                 throw new TransactionException("Transfer process was Failed!", ex);
             }
 

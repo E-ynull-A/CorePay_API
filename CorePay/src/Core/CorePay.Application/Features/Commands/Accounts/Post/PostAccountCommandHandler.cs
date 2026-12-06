@@ -43,7 +43,7 @@ namespace CorePay.Application.Features.Commands.Accounts.Post
                                          ,Currency.AZN,currentUserId);
 
             _accountRepository.Add(account);
-            await _accountRepository.SaveChangesAsync();
+            await _accountRepository.SaveChangesAsync(cancellationToken);
 
             return Result.Success();
         }

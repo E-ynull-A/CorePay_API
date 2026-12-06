@@ -52,6 +52,7 @@ namespace CorePay.Infrastructure
             services.AddScoped<IRedisCasheService, RedisCasheService>();
             services.AddScoped<IOtpService, OtpService>();
             services.AddScoped<ITransferService, TransferService>();
+            services.AddScoped<IOutboxService, OutboxService>();
 
             return services;
         }

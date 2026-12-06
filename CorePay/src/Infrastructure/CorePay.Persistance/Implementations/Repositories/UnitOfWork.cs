@@ -18,6 +18,7 @@ namespace CorePay.Persistance.Implementations.Repositories
                           ICardRepository cardRepository,
                           ITransferRepository transferRepository,
                           IIdempotencyRequestRepository idempotencyRequestRepository,
+                          IOutboxRepository outboxRepository,
                           AppDbContext appDbContext)
         {
             TransactionRepository = transactionRepository;
@@ -25,6 +26,7 @@ namespace CorePay.Persistance.Implementations.Repositories
             CardRepository = cardRepository;
             TransferRepository = transferRepository;
             IdempotencyRequestRepository = idempotencyRequestRepository;
+            OutboxRepository = outboxRepository;
             _appDbContext = appDbContext;
         }
 
@@ -33,6 +35,7 @@ namespace CorePay.Persistance.Implementations.Repositories
         public ICardRepository CardRepository { get; }
         public ITransferRepository TransferRepository { get; }
         public IIdempotencyRequestRepository IdempotencyRequestRepository { get; }
+        public IOutboxRepository OutboxRepository { get; }
 
         public async Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken token = default)
         {

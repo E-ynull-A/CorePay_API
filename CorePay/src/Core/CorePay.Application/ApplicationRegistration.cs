@@ -1,4 +1,7 @@
 ﻿using CorePay.Application.Behaviors;
+using CorePay.Application.Features.Processors.Cards;
+using CorePay.Application.Features.Processors.Transactions;
+using CorePay.Application.Interfaces.Processors;
 using CorePay.Domain.Entities;
 using FluentValidation;
 using MediatR;
@@ -28,6 +31,8 @@ namespace CorePay.Application
                                typeof(ValidationBehavior<,>));
 
             services.AddAutoMapper(Assembly.GetExecutingAssembly());
+            services.AddScoped<ICardExpirationProcessor, CardExpirationProcessor>();
+            services.AddScoped<IOutboxProcessor, OutboxProcessor>();
    
 
 

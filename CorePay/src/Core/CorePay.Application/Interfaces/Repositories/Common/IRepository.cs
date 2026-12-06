@@ -28,6 +28,6 @@ namespace CorePay.Application.Interfaces.Repositories.Common
                                      Expression<Func<T, Q>> selector);
         void Update(T updatedItem);
         void Add(T item);
-        Task SaveChangesAsync();
+        Task SaveChangesAsync(CancellationToken cancellationToken = default);
     }
 }

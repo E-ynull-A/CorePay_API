@@ -25,6 +25,7 @@ namespace CorePay.Persistance
             services.AddScoped<ITransferRepository, TransferRepository>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IIdempotencyRequestRepository, IdempotencyRequestRepository>();
+            services.AddScoped<IOutboxRepository, OutboxRepsitory>();
 
             
 

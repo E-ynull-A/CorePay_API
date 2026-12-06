@@ -32,17 +32,5 @@ namespace CorePay.Persistance.Implementations.Repositories
                                   .FirstOrDefaultAsync();
 
 
-        public async Task LockForDeadlockTestAsync(Guid accountId,
-                                                   CancellationToken cancellationToken)
-        {
-            await _context.Accounts
-                .FromSqlInterpolated(
-                    $"SELECT * FROM dbo.Accounts WITH (XLOCK, ROWLOCK) WHERE Id = {accountId}")
-                .AsNoTracking()
-                .SingleAsync(cancellationToken);
-        }
-
-
-
     }
 }

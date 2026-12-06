@@ -1,11 +1,6 @@
 ﻿using CorePay.Domain.Entities.Common;
 using CorePay.Domain.Utilities.Enums;
-using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CorePay.Domain.Entities
 {
@@ -34,11 +29,41 @@ namespace CorePay.Domain.Entities
             PinHash = pinHash;
         }
 
-        public bool IsExpired() =>
-            ExpireDate < DateOnly.FromDateTime(DateTime.Now);
-        public void Lock() =>
-            Status = CardStatus.Locked;
-        public void Active()=>
-            Status = CardStatus.Active;
+        public bool IsExpired(DateOnly today) =>
+            ExpireDate < today;
+        public void Lock(DateOnly today)
+        {
+            if(!IsExpired(today) 
+                && 
+               Status != CardStatus.Expired)
+                Status = CardStatus.Locked;
+            else
+                throw new InvalidOperationException("Card has Expired");
+        }
+            
+        public void Activate(DateOnly today)
+        {
+            if (Status != CardStatus.Expired
+                &&
+                !IsExpired(today))
+                Status = CardStatus.Active;
+            else
+                throw new InvalidOperationException("Card has Expired");
+        }
+
+        public void Expire(DateOnly today)
+        {
+            if (Status == CardStatus.Expired)
+                return;
+
+            else if (IsExpired(today))            
+                Status = CardStatus.Expired;
+            
+            else 
+                throw new InvalidOperationException
+                        ("Card has not expired yet.");
+              
+        }
+        
     }
 }

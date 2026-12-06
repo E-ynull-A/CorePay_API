@@ -15,7 +15,5 @@ namespace CorePay.Application.Interfaces.Repositories
                                                              Guid senderCardId,
                                                              string recieverCardNumber);
 
-        Task LockForDeadlockTestAsync(Guid accountId,
-                                      CancellationToken cancellationToken);
     }
 }

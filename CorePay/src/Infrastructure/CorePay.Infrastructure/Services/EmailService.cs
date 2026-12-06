@@ -28,7 +28,7 @@ namespace CorePay.Infrastructure.Services
 
             using var client = new SmtpClient();
 
-            // Port 587 üçün StartTls işlədilir
+           
             await client.ConnectAsync(
                 _configuration["SMTP:Host"],
                 int.Parse(_configuration["SMTP:Port"]),

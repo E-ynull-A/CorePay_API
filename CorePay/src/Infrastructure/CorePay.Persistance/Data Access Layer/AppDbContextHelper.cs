@@ -19,6 +19,7 @@ namespace CorePay.Persistance.Data_Access_Layer
             builder._applyQueryFilter<Transaction>();
             builder._applyQueryFilter<RefreshToken>();
             builder._applyQueryFilter<Transfer>();
+            builder._applyQueryFilter<Outbox>();
         }
         private static void _applyQueryFilter<T>(this ModelBuilder builder) where T : BaseEntity
         {

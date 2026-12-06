@@ -48,7 +48,6 @@ C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\obj\Debug\net8.0\staticwebassets.build.json.cache
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\obj\Debug\net8.0\staticwebassets.development.json
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\obj\Debug\net8.0\staticwebassets.build.endpoints.json
-C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\obj\Debug\net8.0\staticwebassets.upToDateCheck.txt
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\obj\Debug\net8.0\CorePay..C74078EA.Up2Date
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\obj\Debug\net8.0\CorePay.API.dll
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\obj\Debug\net8.0\refint\CorePay.API.dll
@@ -181,3 +180,14 @@ C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\runtimes\unix\lib\net8.0\Microsoft.Data.SqlClient.dll
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\runtimes\win\lib\net8.0\Microsoft.Data.SqlClient.dll
 C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\runtimes\win\lib\net8.0\System.Diagnostics.EventLog.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.AspNetCore.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.Extensions.Hosting.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.Extensions.Logging.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.Formatting.Compact.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.Settings.Configuration.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.Sinks.Console.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.Sinks.Debug.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.Sinks.File.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\bin\Debug\net8.0\Serilog.Sinks.Seq.dll
+C:\Users\Eynotto\Desktop\Code Work\CorePay_API\CorePay\Presentation\CorePay.API\obj\Debug\net8.0\staticwebassets.upToDateCheck.txt

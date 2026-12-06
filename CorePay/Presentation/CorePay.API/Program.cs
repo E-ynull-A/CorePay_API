@@ -1,4 +1,5 @@
 
+using CorePay.API.BackgroundServices;
 using CorePay.API.Middlewares;
 using CorePay.Application;
 using CorePay.Domain.Entities;
@@ -8,6 +9,7 @@ using CorePay.Persistance.Data_Access_Layer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
+using Serilog;
 using System.Text.Json.Serialization;
 
 
@@ -17,9 +19,19 @@ namespace CorePay.API
     {
         public static async Task Main(string[] args)
         {
+            Log.Logger = new LoggerConfiguration()
+                .MinimumLevel.Information()
+                .Enrich.FromLogContext()
+                .WriteTo.Seq("http://localhost:5341")
+                .CreateLogger();
+
+
+
             var builder = WebApplication.CreateBuilder(args);
 
             // Add services to the container.
+
+            builder.Host.UseSerilog();
 
             builder.Services.AddControllers()
                 .AddJsonOptions(opt =>
@@ -91,11 +103,13 @@ namespace CorePay.API
 
             builder.Services.RegistrateInfrastructure(builder.Configuration);
 
-
+            builder.Services.AddHostedService<CardExpirationWorker>();
 
 
 
             var app = builder.Build();
+
+            app.UseSerilogRequestLogging();
 
             app.UseMiddleware<GlobalExceptionMiddleware>();
 

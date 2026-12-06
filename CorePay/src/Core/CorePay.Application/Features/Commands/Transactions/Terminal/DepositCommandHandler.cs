@@ -30,7 +30,7 @@ namespace CorePay.Application.Features.Commands.Transactions.Deposit
             if (card == null)
                 return Result.Failure(CardError.NotFound);
 
-            if(card.IsExpired())
+            if(card.IsExpired(DateOnly.FromDateTime(DateTime.Today)))
                 return Result.Failure(CardError.Expired);
 
             if (card.Status != CardStatus.Active

@@ -11,8 +11,6 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
-using System.Diagnostics;
-using System.Reflection;
 
 
 namespace CorePay.Application.Features.Commands.Transactions.MobileApp.CardToCard
@@ -88,7 +86,6 @@ namespace CorePay.Application.Features.Commands.Transactions.MobileApp.CardToCar
 
             try
             {
-
                 return await strategy.ExecuteAsync(async () =>
                 {
 
@@ -121,10 +118,9 @@ namespace CorePay.Application.Features.Commands.Transactions.MobileApp.CardToCar
                             return Result.Failure(TransactionError.SelfTransfer);
 
                         if (sender.AccountId != accountIds.SenderAccountId.Value ||
-                            receiver.AccountId != accountIds.ReceiverAccountId.Value)
-                        {
+                            receiver.AccountId != accountIds.ReceiverAccountId.Value)                        
                             return Result.Failure(AccountError.NotFound);
-                        }
+                        
 
                         if (sender.Account.Status != AccountStatus.Active
                           || receiver.Account.Status != AccountStatus.Active)

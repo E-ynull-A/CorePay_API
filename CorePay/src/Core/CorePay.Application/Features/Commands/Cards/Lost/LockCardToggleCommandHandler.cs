@@ -30,14 +30,14 @@ namespace CorePay.Application.Features.Commands.Cards.Lost
             switch (card.Status)
             {
                 case CardStatus.Active:
-                    card.Lock();
+                    card.Lock(DateOnly.FromDateTime(DateTime.Today));
                     break;
                 case CardStatus.Blocked:
                     return Result.Failure(CardError.Bloked);
                 case CardStatus.Expired:
                     return Result.Failure(CardError.Expired);
                 case CardStatus.Locked:
-                    card.Active();
+                    card.Activate(DateOnly.FromDateTime(DateTime.Today));
                     break;
             }
 

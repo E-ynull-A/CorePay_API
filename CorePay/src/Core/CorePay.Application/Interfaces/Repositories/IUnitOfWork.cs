@@ -14,6 +14,7 @@ namespace CorePay.Application.Interfaces.Repositories
         ICardRepository CardRepository { get; }
         ITransactionRepository TransactionRepository { get; }
         IIdempotencyRequestRepository IdempotencyRequestRepository { get; }
+        IOutboxRepository OutboxRepository { get; }
 
 
         IExecutionStrategy CreateExecutionStrategy();

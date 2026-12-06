@@ -1,4 +1,5 @@
 ﻿using CorePay.Application.Common;
+using CorePay.Application.DTOs.Outbox;
 using CorePay.Application.Interfaces.Repositories;
 using CorePay.Application.Interfaces.Services;
 using CorePay.Domain.Entities;
@@ -7,11 +8,13 @@ using CorePay.Domain.Utilities.Enums;
 using CorePay.Domain.Utilities.Errors;
 using CorePay.Domain.Utilities.Errors.Common;
 using MediatR;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Caching.Memory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace CorePay.Application.Features.Commands.Transactions.ATM.Withdraw
@@ -23,12 +26,15 @@ namespace CorePay.Application.Features.Commands.Transactions.ATM.Withdraw
 
         public WithdrawCommandHandler(IUnitOfWork unitOfWork,
                                       IRedisCasheService casheService)
+                                     
         {
             _unitOfWork = unitOfWork;
             _casheService = casheService;
         }
         public async Task<Result> Handle(WithdrawCommand request, CancellationToken cancellationToken)
         {
+            
+
             Guid cardId = await _casheService.GetAsync<Guid>
                                     ($"atm-sessionId:{request.SessionId}");
 
@@ -44,17 +50,45 @@ namespace CorePay.Application.Features.Commands.Transactions.ATM.Withdraw
             if (account is null)
                 return Result.Failure(AccountError.NotFound);
 
+            string? email = await _unitOfWork.AccountRepository.GetPropertyAsync(a => a.Id == account.Id,
+                                                                                 a => a.AppUser.Email);
+
+            if (string.IsNullOrEmpty(email))
+                return Result.Failure(AuthError.NotFound);
+
+            string? name = await _unitOfWork.AccountRepository.GetPropertyAsync(a => a.Id == account.Id,
+                                                                                a => a.AppUser.Name);
+
+            if (string.IsNullOrEmpty(name))
+                return Result.Failure(AuthError.NotFound);
+
             if (account.Balance < request.Amount)
+            {
+                var failurePayload = new TransactionFailedEmailPayload
+                                                        (email,name,request.Amount
+                                                         ,account.Currency.ToString()
+                                                         ,TransactionError.NoEnoughBalance.Desctription);
+
+
+                string failureJsonPyload = JsonSerializer.Serialize (failurePayload);
+
+                Outbox outbox = new Outbox(OutboxMessageType.TransactionFailedEmail
+                                                ,failureJsonPyload);
+
+                _unitOfWork.OutboxRepository.Add(outbox);
+                await _unitOfWork.SaveChangeAsync(cancellationToken);
+
                 return Result.Failure(TransactionError.NoEnoughBalance);
-
-
-            account.DecreaseBalance(request.Amount);
-            _unitOfWork.AccountRepository.Update(account);
+            }
+               
 
             using var transactionDb = await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
             try
             {
+                account.DecreaseBalance(request.Amount);
+                _unitOfWork.AccountRepository.Update(account);
+
                 Transaction withdraw = new Transaction(request.Amount,
                                                        TransactionType.Withdraw,
                                                        account.Id,
@@ -62,7 +96,17 @@ namespace CorePay.Application.Features.Commands.Transactions.ATM.Withdraw
 
                 withdraw.Validate();
 
-                _unitOfWork.TransactionRepository.Add(withdraw);                
+                TransactionCompletedEmailPayload payload = new(email,name,request.Amount,
+                                                               account.Currency.ToString());
+
+                string payloadJson = JsonSerializer.Serialize(payload);
+
+                Outbox wtdrwOutbox = new Outbox(OutboxMessageType.TransactionCompletedEmail,
+                                                            payloadJson);
+            
+                _unitOfWork.TransactionRepository.Add(withdraw);       
+                _unitOfWork.OutboxRepository.Add(wtdrwOutbox);
+
                 await _unitOfWork.SaveChangeAsync();
 
                 await transactionDb.CommitAsync(cancellationToken);

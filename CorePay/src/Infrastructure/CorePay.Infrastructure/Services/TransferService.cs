@@ -63,6 +63,7 @@ namespace CorePay.Infrastructure.Services
                 return Result.Failure(TransactionError.InvalidOtpContext);
 
             await _redisCashe.DeleteAsync($"otp-confirmed:{OtpPurpose.HighAmountTransfer}:{userId}");
+            await _redisCashe.DeleteAsync($"pending-transfer:{userId.ToString()}:{sessionId}");
 
             return Result.Success();
         }

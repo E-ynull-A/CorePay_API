@@ -104,8 +104,8 @@ namespace CorePay.Persistance.Implementations.Repositories.Common
         public void Add(T item) =>
             _dbSet.Add(item);
 
-        public Task SaveChangesAsync() =>
-            _context.SaveChangesAsync();
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+            _context.SaveChangesAsync(cancellationToken);
 
         public async Task<bool> AnyAsync(Expression<Func<T, bool>> func) =>
            await _dbSet.AnyAsync(func);
