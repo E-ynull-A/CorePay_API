@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("CorePay.Infrastructure")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+caeee323fd35acb93aa939b4e400d73e1bacd400")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9b9bb11bc4143c56456b92ce0af029fbdb52cb6a")]
 [assembly: System.Reflection.AssemblyProductAttribute("CorePay.Infrastructure")]
 [assembly: System.Reflection.AssemblyTitleAttribute("CorePay.Infrastructure")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

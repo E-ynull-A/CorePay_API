@@ -53,6 +53,7 @@ namespace CorePay.Infrastructure
             services.AddScoped<IOtpService, OtpService>();
             services.AddScoped<ITransferService, TransferService>();
             services.AddScoped<IOutboxService, OutboxService>();
+            services.AddScoped<IEmailExceptionClassifier, EmailExceptionClassifier>();
 
             return services;
         }

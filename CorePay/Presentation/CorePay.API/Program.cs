@@ -104,6 +104,7 @@ namespace CorePay.API
             builder.Services.RegistrateInfrastructure(builder.Configuration);
 
             builder.Services.AddHostedService<CardExpirationWorker>();
+            builder.Services.AddHostedService<OutboxWorker>();
 
 
 

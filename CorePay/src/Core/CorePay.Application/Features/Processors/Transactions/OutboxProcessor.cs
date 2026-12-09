@@ -4,18 +4,9 @@ using CorePay.Application.Interfaces.Repositories;
 using CorePay.Application.Interfaces.Services;
 using CorePay.Domain.Entities;
 using CorePay.Domain.Utilities.Enums;
-using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.VisualBasic;
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace CorePay.Application.Features.Processors.Transactions
 {
@@ -25,17 +16,19 @@ namespace CorePay.Application.Features.Processors.Transactions
     {
         private readonly IOutboxRepository _outboxRepository;
         private readonly IEmailService _emailService;
-        private readonly ILogger _logger;
-
+        private readonly ILogger<OutboxProcessor> _logger;
+        private readonly IEmailExceptionClassifier _classifier;
         private const int MAX_ATTEMPT = 5;
 
         public OutboxProcessor(IOutboxRepository outboxRepository,
                                IEmailService emailService,
-                               ILogger logger)
+                                ILogger<OutboxProcessor> logger,
+                               IEmailExceptionClassifier classifier)
         {
             _outboxRepository = outboxRepository;
             _emailService = emailService;
             _logger = logger;
+            _classifier = classifier;
         }
         public async Task ProcessAsync(CancellationToken cancellationToken)
         {
@@ -87,7 +80,7 @@ namespace CorePay.Application.Features.Processors.Transactions
                              <body>
                                  <h2>Transfer Completed Successfully</h2>
 
-                                 <p>Hello {payload.ReceiverName},</p>
+                                 <p>Hello {successPayload.ReceiverName},</p>
 
                                  <p>
                                      Good news! Your money transfer
@@ -98,15 +91,11 @@ namespace CorePay.Application.Features.Processors.Transactions
 
                                  <table>
                                      <tr>
-                                         <td>Amount</td>
-                                         <td>{payload.Amount:N2} {payload.Currency}</td>
-                                     </tr>
+                                         <td>Amount: </td>
+                                         <td>{successPayload.Amount:N2} {successPayload.Currency}</td>
+                                     </tr>              
                                      <tr>
-                                         <td>Transaction ID</td>
-                                         <td>{payload.TransactionId}</td>
-                                     </tr>
-                                     <tr>
-                                         <td>Status</td>
+                                         <td>Status:</td>
                                          <td>Completed</td>
                                      </tr>
                                  </table>
@@ -226,13 +215,24 @@ namespace CorePay.Application.Features.Processors.Transactions
                     _outboxRepository.Update(outbox);
                     await _outboxRepository.SaveChangesAsync();
 
+                    await _emailService.SendEmailAsync((successPayload == default)
+                                                            ?failedPayload.RecipientEmail
+                                                            :successPayload.RecipientEmail,
+                                                        subject,body);
+
                     _logger.LogInformation("Outbox message processed successfully. " +
                                            "MessageId: {MessageId}, Type: {MessageType}",
                                            outbox.Id,
                                            outbox.Type);
 
                 }
-                catch (Exception ex)
+                catch(OperationCanceledException)
+                    when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+
+                catch(Exception ex) when (_classifier.IsTransient(ex))
                 {
                     outbox.IncreaseRetryCount();
 
@@ -273,7 +273,17 @@ namespace CorePay.Application.Features.Processors.Transactions
 
                 }
 
+                catch (Exception ex)
+                {
+                    outbox.ChangeStatus(OutboxStatus.Failed);
+                    outbox.SetLastError(ex.Message);
+                   
+                    _logger.LogError(ex,
+                                    "Outbox message permanently failed. MessageId: {MessageId}",
+                                    outbox.Id);
 
+                    await _outboxRepository.SaveChangesAsync();
+                }
             }
         }
     }

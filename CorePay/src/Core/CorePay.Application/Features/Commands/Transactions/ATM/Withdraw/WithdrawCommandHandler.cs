@@ -33,91 +33,101 @@ namespace CorePay.Application.Features.Commands.Transactions.ATM.Withdraw
         }
         public async Task<Result> Handle(WithdrawCommand request, CancellationToken cancellationToken)
         {
-            
 
-            Guid cardId = await _casheService.GetAsync<Guid>
-                                    ($"atm-sessionId:{request.SessionId}");
+            var strategy = _unitOfWork.CreateExecutionStrategy();
 
-            if (cardId == default)
-                return Result.Failure(new Error("ATM.ExpiredSessionId",
-                                                "ATM Session was Expired!",
-                                                ErrorType.Unauthorized));
-
-            Account? account = await _unitOfWork.AccountRepository
-                                            .FirstOrDefaultAsync(a => a.Cards
-                                                            .Any(c => c.Id == cardId));
-
-            if (account is null)
-                return Result.Failure(AccountError.NotFound);
-
-            string? email = await _unitOfWork.AccountRepository.GetPropertyAsync(a => a.Id == account.Id,
-                                                                                 a => a.AppUser.Email);
-
-            if (string.IsNullOrEmpty(email))
-                return Result.Failure(AuthError.NotFound);
-
-            string? name = await _unitOfWork.AccountRepository.GetPropertyAsync(a => a.Id == account.Id,
-                                                                                a => a.AppUser.Name);
-
-            if (string.IsNullOrEmpty(name))
-                return Result.Failure(AuthError.NotFound);
-
-            if (account.Balance < request.Amount)
+            return await strategy.ExecuteAsync(0,async (dbContext, _, ct) =>
             {
-                var failurePayload = new TransactionFailedEmailPayload
-                                                        (email,name,request.Amount
-                                                         ,account.Currency.ToString()
-                                                         ,TransactionError.NoEnoughBalance.Desctription);
+
+                Guid cardId = await _casheService.GetAsync<Guid>
+                                        ($"atm-sessionId:{request.SessionId}");
+
+                if (cardId == default)
+                    return Result.Failure(new Error("ATM.ExpiredSessionId",
+                                                    "ATM Session was Expired!",
+                                                    ErrorType.Unauthorized));
+
+                Account? account = await _unitOfWork.AccountRepository
+                                                .FirstOrDefaultAsync(a => a.Cards
+                                                                .Any(c => c.Id == cardId));
+
+                if (account is null)
+                    return Result.Failure(AccountError.NotFound);
+
+                string? email = await _unitOfWork.AccountRepository.GetPropertyAsync(a => a.Id == account.Id,
+                                                                                     a => a.AppUser.Email);
+
+                if (string.IsNullOrEmpty(email))
+                    return Result.Failure(AuthError.NotFound);
+
+                string? name = await _unitOfWork.AccountRepository.GetPropertyAsync(a => a.Id == account.Id,
+                                                                                    a => a.AppUser.Name);
+
+                if (string.IsNullOrEmpty(name))
+                    return Result.Failure(AuthError.NotFound);
+
+                if (account.Balance < request.Amount)
+                {
+                    var failurePayload = new TransactionFailedEmailPayload
+                                                            (email, name, request.Amount
+                                                             ,account.Currency.ToString()
+                                                             ,TransactionError.NoEnoughBalance.Desctription);
 
 
-                string failureJsonPyload = JsonSerializer.Serialize (failurePayload);
+                    string failureJsonPyload = JsonSerializer.Serialize(failurePayload);
 
-                Outbox outbox = new Outbox(OutboxMessageType.TransactionFailedEmail
-                                                ,failureJsonPyload);
+                    Outbox outbox = new Outbox(OutboxMessageType.TransactionFailedEmail
+                                                    , failureJsonPyload);
 
-                _unitOfWork.OutboxRepository.Add(outbox);
-                await _unitOfWork.SaveChangeAsync(cancellationToken);
+                    _unitOfWork.OutboxRepository.Add(outbox);
+                    await _unitOfWork.SaveChangeAsync(cancellationToken);
 
-                return Result.Failure(TransactionError.NoEnoughBalance);
-            }
-               
+                    return Result.Failure(TransactionError.NoEnoughBalance);
+                }
 
-            using var transactionDb = await _unitOfWork.BeginTransactionAsync(cancellationToken);
+                using var transactionDb = await _unitOfWork.BeginTransactionAsync(ct);
 
-            try
-            {
-                account.DecreaseBalance(request.Amount);
-                _unitOfWork.AccountRepository.Update(account);
+                try
+                {
+                    account.DecreaseBalance(request.Amount);
+                    _unitOfWork.AccountRepository.Update(account);
 
-                Transaction withdraw = new Transaction(request.Amount,
-                                                       TransactionType.Withdraw,
-                                                       account.Id,
-                                                       cardId);
+                    Transaction withdraw = new Transaction(request.Amount,
+                                                           TransactionType.Withdraw,
+                                                           account.Id,
+                                                           cardId);
 
-                withdraw.Validate();
+                    withdraw.Validate();
 
-                TransactionCompletedEmailPayload payload = new(email,name,request.Amount,
-                                                               account.Currency.ToString());
+                    TransactionCompletedEmailPayload payload = new(email, name, request.Amount,
+                                                                   account.Currency.ToString());
 
-                string payloadJson = JsonSerializer.Serialize(payload);
+                    string payloadJson = JsonSerializer.Serialize(payload);
 
-                Outbox wtdrwOutbox = new Outbox(OutboxMessageType.TransactionCompletedEmail,
-                                                            payloadJson);
-            
-                _unitOfWork.TransactionRepository.Add(withdraw);       
-                _unitOfWork.OutboxRepository.Add(wtdrwOutbox);
+                    Outbox wtdrwOutbox = new Outbox(OutboxMessageType.TransactionCompletedEmail,
+                                                                payloadJson);
 
-                await _unitOfWork.SaveChangeAsync();
+                    _unitOfWork.TransactionRepository.Add(withdraw);
+                    _unitOfWork.OutboxRepository.Add(wtdrwOutbox);
 
-                await transactionDb.CommitAsync(cancellationToken);
-                return Result.Success();
-            }
-            catch(Exception ex)
-            {
-               await transactionDb.RollbackAsync(cancellationToken);
+                    await _unitOfWork.SaveChangeAsync();
 
-               throw new TransactionException("Unexpexted error was occured!", ex);
-            }
+                    await transactionDb.CommitAsync(ct);
+                    return Result.Success();
+                }
+                catch (Exception ex)
+                {
+                    await transactionDb.RollbackAsync(ct);
+
+                    throw new TransactionException("Unexpexted error was occured!", ex);
+                }
+
+            },
+            null,
+            cancellationToken);
+
+
         }
+
     }
 }
